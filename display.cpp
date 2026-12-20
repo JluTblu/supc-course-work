@@ -83,31 +83,33 @@ void printCounts(const Dataset& data){
               << "Уникальных машин после отбора: " << data.unique << '\n';
 }
 
-void printNeighbors(const GroupKey& key, const std::vector<Car>& group, const Car& target){
+void printNeighbors(const GroupKey& key, const std::vector<Car>& group, const Car& target, std::size_t limit){
     std::vector<Neighbor> neighbors;
-    const auto candidateCount = findNearest(group, target, neighbors);
+    const auto candidateCount = findNearest(group, target, neighbors, limit, 1);
     std::cout << "VIN выбранной машины: " << target.vin << '\n'
               << "Марка, модель и комплектация: " << key[0] << " / " << key[1] << " / " << key[2] << '\n'
               << "Модельный год: " << number(target.year, 0) << '\n'
               << "Пробег в милях: " << number(target.mileage) << '\n'
               << "Машин в группе: " << group.size() << '\n'
               << "Кандидатов в пределах двух модельных лет: " << candidateCount << '\n';
-    if(neighbors.empty()){
-        std::cout << "Для оценки нужны " << neighborCount << " аналогов. Найдено: " << candidateCount << ".\n";
-        return;
-    }
-
-    const auto valuation = comparePrice(target, neighbors);
-    neighbors.insert(neighbors.begin(), {&target, 0});
-    std::cout << "Строка 0 — выбранная машина, строки 1–30 — её аналоги.\n";
-    printTable({"№", "VIN", "Год", "Пробег, миль", "Расстояние", "Цена, $"}, neighbors.size(), [&](std::size_t i){
-        const auto& [car, distance] = neighbors[i];
+    std::cout << "Строка 0 — выбранная машина.\n";
+    printTable({"№", "VIN", "Год", "Пробег, миль", "Расстояние", "Цена, $"}, neighbors.size() + 1, [&](std::size_t i){
+        const auto [car, distance] = i == 0 ? Neighbor{&target, 0} : neighbors[i - 1];
         return TableRow{{std::to_string(i), car->vin, number(car->year, 0), number(car->mileage),
                          number(distance), number(car->price, 2)}, {}};
     });
+
+    std::string median = "—";
+    std::string difference = "—";
+    if(!neighbors.empty()){
+        std::vector<double> prices;
+        const auto valuation = comparePrice(target, neighbors, prices);
+        median = number(valuation.medianPrice, 2);
+        difference = deviation(valuation.deviation);
+    }
     std::cout << "Цена выбранной машины, $: " << number(target.price, 2) << '\n'
-              << "Медиана цен 30 аналогов, $: " << number(valuation.medianPrice, 2) << '\n'
-              << "Отклонение цены от медианы: " << deviation(valuation.deviation) << '\n';
+              << "Медиана цен аналогов, $: " << median << '\n'
+              << "Отклонение цены от медианы: " << difference << '\n';
 }
 
 void printRanking(const Ranking& ranking, std::size_t totalCars){

@@ -14,37 +14,38 @@ namespace {
 
 void printUsage(std::ostream& out, std::string_view command){
     out << "Команды запуска\n"
-        << "  " << command << " [путь_к_CSV]           — счётчики отбора, по умолчанию data/cars.csv\n"
-        << "  " << command << " путь_к_CSV VIN         — выбранная машина и 30 аналогов\n"
-        << "  " << command << " путь_к_CSV --top [N]   — рейтинг, по умолчанию 10 машин\n"
-        << "  " << command << " --help                 — эта справка\n";
+        << "  " << command << " [путь_к_CSV]                — счётчики отбора, по умолчанию data/cars.csv\n"
+        << "  " << command << " путь_к_CSV VIN [--top N]    — оценка по VIN, по умолчанию до 30 аналогов\n"
+        << "  " << command << " путь_к_CSV --top [N]        — рейтинг, по умолчанию 10 машин\n"
+        << "  " << command << " --help                      — эта справка\n";
 }
 
 int runProgram(int argc, char* argv[], int rank, int processCount){
     const bool help = argc == 2 && std::string_view(argv[1]) == "--help";
-    const bool invalidArgs = argc > 4 || (argc == 4 && std::string_view(argv[2]) != "--top");
-    if(help || invalidArgs){
+    const auto query = argc >= 3 ? trim(argv[2]) : std::string_view{};
+    const bool rankAll = query == "--top";
+    const bool marketLimit = argc == 4 && rankAll;
+    const bool vinLimit = argc == 5 && !rankAll && std::string_view(argv[3]) == "--top";
+    if(help || (argc > 3 && !marketLimit && !vinLimit)){
         if(rank == 0){
             printUsage(help ? std::cout : std::cerr, argv[0]);
         }
         return help ? 0 : 1;
     }
 
-    std::size_t topCount = 10;
-    if(argc == 4){
-        const std::string_view argument = argv[3];
+    std::size_t topCount = rankAll ? 10 : neighborCount;
+    if(marketLimit || vinLimit){
+        const std::string_view argument = argv[argc - 1];
         const char* end = argument.data() + argument.size();
         const auto parsed = std::from_chars(argument.data(), end, topCount);
         if(parsed.ec != std::errc{} || parsed.ptr != end || topCount == 0){
             if(rank == 0){
-                std::cerr << "Размер рейтинга N должен быть целым положительным числом.\n";
+                std::cerr << "Параметр N должен быть целым положительным числом.\n";
             }
             return 1;
         }
     }
 
-    const auto query = argc >= 3 ? trim(argv[2]) : std::string_view{};
-    const bool rankAll = query == "--top";
     if(rank != 0 && !rankAll){
         return 0;
     }
@@ -77,7 +78,7 @@ int runProgram(int argc, char* argv[], int rank, int processCount){
                 return item.vin == query;
             });
             if(car != cars.end()){
-                printNeighbors(key, cars, *car);
+                printNeighbors(key, cars, *car, topCount);
                 return 0;
             }
         }

@@ -54,10 +54,11 @@ struct Ranking {
 
 std::string_view trim(std::string_view text);
 Dataset loadDataset(const char* path, bool buildGroups, std::string_view requestedVin);
-std::size_t findNearest(const std::vector<Car>& group, const Car& target, std::vector<Neighbor>& neighbors);
-Valuation comparePrice(const Car& target, const std::vector<Neighbor>& neighbors);
+std::size_t findNearest(const std::vector<Car>& group, const Car& target, std::vector<Neighbor>& neighbors,
+                        std::size_t limit, std::size_t minimum);
+Valuation comparePrice(const Car& target, const std::vector<Neighbor>& neighbors, std::vector<double>& prices);
 Ranking rankCars(const Dataset& dataset, std::size_t topCount, int rank, int processCount);
 
 void printCounts(const Dataset& dataset);
-void printNeighbors(const GroupKey& key, const std::vector<Car>& group, const Car& target);
+void printNeighbors(const GroupKey& key, const std::vector<Car>& group, const Car& target, std::size_t limit);
 void printRanking(const Ranking& ranking, std::size_t totalCars);

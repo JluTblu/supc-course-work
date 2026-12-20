@@ -83,14 +83,15 @@ Ranking gatherRanking(const Ranking& local, const CarGroups& groups, std::size_t
 
 } // namespace
 
-std::size_t findNearest(const std::vector<Car>& group, const Car& target, std::vector<Neighbor>& neighbors){
+std::size_t findNearest(const std::vector<Car>& group, const Car& target, std::vector<Neighbor>& neighbors,
+                        std::size_t limit, std::size_t minimum){
     neighbors.clear();
     const auto first = std::lower_bound(group.begin(), group.end(), target.year - yearWindow, // Группа уже отсортирована по году
         [](const Car& car, double year){ return car.year < year; });
     const auto last = std::upper_bound(first, group.end(), target.year + yearWindow,
         [](double year, const Car& car){ return year < car.year; });
     const auto candidateCount = static_cast<std::size_t>(last - first) - 1;
-    if(candidateCount < neighborCount){
+    if(candidateCount < minimum){
         return candidateCount;
     }
 
@@ -104,23 +105,24 @@ std::size_t findNearest(const std::vector<Car>& group, const Car& target, std::v
         neighbors.push_back({&*candidate, distance});
     }
 
-    std::partial_sort(neighbors.begin(), neighbors.begin() + neighborCount, neighbors.end(),
+    const auto count = std::min(limit, candidateCount);
+    std::partial_sort(neighbors.begin(), neighbors.begin() + count, neighbors.end(),
         [](const Neighbor& left, const Neighbor& right){
             return std::tie(left.distance, left.car->vin) < std::tie(right.distance, right.car->vin);
         });
-    neighbors.resize(neighborCount);
+    neighbors.resize(count);
     return candidateCount;
 }
 
-Valuation comparePrice(const Car& target, const std::vector<Neighbor>& neighbors){
-    std::array<double, neighborCount> prices{};
+Valuation comparePrice(const Car& target, const std::vector<Neighbor>& neighbors, std::vector<double>& prices){
+    prices.resize(neighbors.size());
     for(std::size_t index = 0; index < prices.size(); ++index){
         prices[index] = neighbors[index].car->price;
     }
     std::sort(prices.begin(), prices.end());
 
     const auto middle = prices.size() / 2;
-    const double lower = prices[middle - 1];
+    const double lower = prices[(prices.size() - 1) / 2];
     return valuationFor(target, lower + (prices[middle] - lower) / 2.0);
 }
 
@@ -142,17 +144,18 @@ Ranking rankCars(const Dataset& dataset, std::size_t topCount, int rank, int pro
     {
         Ranking local;
         std::vector<Neighbor> neighbors;
+        std::vector<double> prices;
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic, 1)
 #endif
         for(std::size_t index = rank; index < jobs.size(); index += processCount){
             const auto& [key, cars] = *jobs[index];
             for(const auto& car : cars){
-                if(findNearest(cars, car, neighbors) < neighborCount){
+                if(findNearest(cars, car, neighbors, neighborCount, neighborCount) < neighborCount){
                     continue;
                 }
                 ++local.evaluated;
-                const auto valuation = comparePrice(car, neighbors);
+                const auto valuation = comparePrice(car, neighbors, prices);
                 if(valuation.deviation < 0){
                     ++local.belowMedian;
                     keepBest(local.top, {&key, &car, valuation}, topCount);
